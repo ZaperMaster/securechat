@@ -445,7 +445,10 @@ async function logout({ keepSession = false } = {}) {
   client = null;
   connected = false;
   c?.close();
-  if (!keepSession && me) { await removePush(); await Vault.forget(me); }
+  // (el nombre se guarda antes de esperar: otra llamada a logout, p. ej. el servidor cerrando la
+  // sesión al borrar la cuenta, puede dejar `me` vacío mientras tanto)
+  const who = me;
+  if (!keepSession && who) { await removePush(); await Vault.forget(who); }
   for (const ch of chats.values()) for (const m of ch.messages) if (m.url) URL.revokeObjectURL(m.url);
   identity = null; me = null; active = null; profile = null; history = null;
   chats.clear();
@@ -1443,9 +1446,37 @@ function myDelete(conv, m, forAll) {
   renderContacts();
 }
 
+// Fotos como WhatsApp: se reducen (1600 px el lado más largo) y se pasan a JPEG antes de cifrarlas.
+// Así no hay límite de tamaño para las fotos: una de 12 MB del móvil queda en unos cientos de KB.
+const PHOTO_MAX_SIDE = 1600, PHOTO_QUALITY = 0.8;
+async function compressPhoto(file) {
+  if (file.type === "image/gif") return file; // los GIF animados se quedan como están
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { return file; }
+  const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bmp.width * scale));
+  canvas.height = Math.max(1, Math.round(bmp.height * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; // las transparencias (PNG) quedan sobre blanco
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close?.();
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", PHOTO_QUALITY));
+  if (!blob) return file;
+  // Si ya era pequeña y ligera, se queda la original (no se gana nada recomprimiendo)
+  if (scale === 1 && blob.size >= file.size && file.size <= MAX_MEDIA) return file;
+  const name = (file.name || "foto").replace(/\.[^.]*$/, "") + ".jpg";
+  return new File([blob], name, { type: "image/jpeg" });
+}
+
 async function sendFile(file, asDoc = false, once = false) {
   if (!file || !active) return;
-  if (file.size > MAX_MEDIA) return addMsg(active, { sys: `El archivo pesa ${(file.size / 1048576).toFixed(1)} MB. El máximo es 8 MB.`, warn: true }, { persist: false });
+  if (!asDoc && IMAGE_MIME.includes(file.type)) file = await compressPhoto(file);
+  if (file.size > MAX_MEDIA) {
+    const what = VIDEO_MIME.includes(file.type) ? "El vídeo" : "El archivo";
+    return addMsg(active, { sys: `${what} pesa ${(file.size / 1048576).toFixed(1)} MB. El máximo es 8 MB${IMAGE_MIME.includes(file.type) ? " (las fotos se comprimen solas si no las envías como documento)" : ""}.`, warn: true }, { persist: false });
+  }
   const isImage = IMAGE_MIME.includes(file.type), isVideo = VIDEO_MIME.includes(file.type);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!asDoc && (isImage || isVideo)) {
@@ -5215,6 +5246,18 @@ async function autoLogin() {
   return true;
 }
 
+// Pantalla de carga: en la app del móvil dura lo que su animación (unos 2 s); en el resto, lo justo
+const bootAt = Date.now();
+function hideBoot() {
+  const el = $("boot");
+  if (!el || el.classList.contains("done")) return;
+  setTimeout(() => {
+    el.classList.add("done");
+    setTimeout(() => el.remove(), 400);
+  }, Math.max(0, (NATIVE ? 2000 : 0) - (Date.now() - bootAt)));
+}
+setTimeout(hideBoot, 8000); // por si algo falla al arrancar, que nunca se quede tapado
+
 async function main() {
   await P.ready();
   const last = store.get("sc:last");
@@ -5401,9 +5444,13 @@ async function main() {
   $("login-code").value = store.get("sc:code") || "";
   $("use-here-btn").onclick = useHere;
   $("down-retry").onclick = async () => { if (await probe()) { showDown(false); if (client) reconnect(); } };
-  const up = await probe();
+  // La sesión guardada se recupera a la vez que se comprueba el servidor (sin esperar a la red)
+  const upP = probe();
   updateLoginMode();
-  if (!await autoLogin()) {
+  const logged = await autoLogin().catch(() => false);
+  hideBoot();
+  const up = await upP;
+  if (!logged) {
     if (!up) showDown(true);
     if ($("login-name").value) $("login-pass").focus(); else $("login-name").focus();
   } else if (!up) {
@@ -5412,7 +5459,7 @@ async function main() {
   if (!NATIVE && "serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js");
 }
 
-main();
+main().catch((e) => { hideBoot(); throw e; });
 
 // Teclado del móvil: la app ocupa solo la parte visible de la pantalla y el chat abierto
 // se queda en su sitio (sin que la página se desplace ni se pierda el último mensaje)
@@ -5913,7 +5960,7 @@ async function requestHistory({ quiet = false } = {}) {
   store.set(histKey(), Date.now());
   try {
     await client.sendToMine({ t: "hist-req", name: deviceLabel() });
-    toast("Hemos pedido tus chats a tu otro dispositivo. Ábrelo y acepta enviarlos.");
+    if (!quiet) toast("Recuperando tus chats de tu otro dispositivo…");
   } catch {
     if (!quiet) toast("No se pudo pedir el historial ahora. Inténtalo cuando haya conexión.");
   }
@@ -5933,21 +5980,15 @@ async function handleHistory(dev, c) {
   if (!me) return;
   switch (c.t) {
     case "hist-req": {
+      // Un dispositivo nuevo de MI cuenta (ha entrado con mi contraseña o mi código de recuperación,
+      // igual que podría bajar la copia cifrada del servidor): se le pasan los chats solos, cifrados
+      // de extremo a extremo solo para él. Queda apuntado y se avisa por si no has sido tú.
       if (histAsked.has(dev)) return;
       histAsked.add(dev);
-      const media = document.createElement("input");
-      media.type = "checkbox";
-      media.checked = true;
-      const l = text("", "label", "check");
-      l.append(media, text("Incluir fotos, vídeos y notas de voz (tarda más)", "span"));
       const who = typeof c.name === "string" ? c.name.slice(0, 60) : "un dispositivo nuevo";
-      seclog(`Un dispositivo nuevo (${who}) ha pedido tus chats.`);
-      dialog("¿Pasar tus chats al dispositivo nuevo?", [
-        text(`Se ha iniciado sesión con tu cuenta en ${who} y pide tus chats.`, "p"),
-        text("Solo acepta si has sido tú. Se envían cifrados de extremo a extremo únicamente a ese dispositivo: el servidor no puede leerlos.", "p", "hint"),
-        l,
-      ], [["No, no he sido yo", () => { histAsked.delete(dev); client.sendToMine({ t: "hist-no" }, dev).catch(() => {}); seclog("Has rechazado enviar tus chats a un dispositivo nuevo."); }],
-        ["Enviar mis chats", () => sendHistory(dev, media.checked)]]);
+      seclog(`Se han pasado tus chats a un dispositivo nuevo (${who}).`);
+      toast(`Pasando tus chats a tu dispositivo nuevo (${who}). Si no has sido tú, desvincúlalo en Mi perfil → Seguridad avanzada.`);
+      sendHistory(dev, true);
       return;
     }
     case "hist-no":

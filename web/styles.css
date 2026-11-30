@@ -1528,3 +1528,33 @@ html.is-locked .call-screen { z-index: 10001; }
 .composer > .icon-btn, .composer > .send { margin-bottom: 1px; }
 .composer #text::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer #text:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* =====================================================================
+   Pantalla de carga (al abrir la app)
+   ===================================================================== */
+.boot {
+  position: fixed; inset: 0; z-index: 20000; display: grid; place-content: center; justify-items: center; gap: 14px;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--accent) 16%, var(--bg)), var(--bg) 70%);
+  transition: opacity .35s ease, visibility .35s;
+}
+.boot.done { opacity: 0; visibility: hidden; }
+.boot-mark {
+  width: 92px; height: 92px; border-radius: 28px; display: grid; place-items: center;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 88%, #fff), color-mix(in srgb, var(--accent) 70%, #062a1c));
+  box-shadow: 0 14px 40px color-mix(in srgb, var(--accent) 40%, transparent);
+  animation: boot-pop .7s cubic-bezier(.2, 1.4, .4, 1) both, boot-breathe 1.6s ease-in-out .7s infinite;
+}
+.boot-mark img { width: 72px; height: 72px; }
+.boot-name {
+  font-size: 26px; font-weight: 700; letter-spacing: .01em; color: var(--text);
+  animation: boot-up .6s ease .25s both;
+}
+.boot-bar { width: 120px; height: 4px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--accent) 18%, transparent);
+  animation: boot-up .5s ease .4s both; }
+.boot-bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--accent);
+  transform-origin: left; animation: boot-fill 1.8s ease-in-out .2s both; }
+@keyframes boot-pop { from { transform: scale(.4) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes boot-breathe { 50% { transform: scale(1.06); } }
+@keyframes boot-up { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes boot-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .boot-mark, .boot-name, .boot-bar, .boot-bar i { animation: none; } }

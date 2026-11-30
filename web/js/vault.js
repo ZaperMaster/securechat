@@ -64,7 +64,7 @@ export async function recall(account) {
 }
 
 export async function forget(account) {
-  if (!canRemember()) return;
+  if (!canRemember() || !account) return;
   await tx("devicekeys", "readwrite", (s) => s.delete(account.toLowerCase()));
 }
 

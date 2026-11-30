@@ -1,0 +1,55 @@
+# Análisis de seguridad del código (CodeQL) en cada push, cada pull request y cada semana.
+# Es la configuración "avanzada": a diferencia de la predeterminada de GitHub, antes de analizar
+# la parte Java de Android instala sus dependencias (Capacitor), así Gradle puede preparar el
+# proyecto y el análisis no se queda a medias.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "27 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analizar:
+    name: Analizar (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python, java-kotlin]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Dependencias de Android (solo para Java)
+        if: matrix.language == 'java-kotlin'
+        run: cd movil && npm ci
+
+      - uses: actions/setup-java@v6
+        if: matrix.language == 'java-kotlin'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config: |
+            paths-ignore:
+              - web/vendor
+              - movil/node_modules
+              - desktop/node_modules
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"

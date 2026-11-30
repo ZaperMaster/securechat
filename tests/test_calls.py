@@ -249,8 +249,7 @@ def two_devices(browser, server, app_url):
     """Beto con la web (PC) y la app (móvil), y Ana que les llama."""
     a, b1 = friends(browser, server, app_url, "web", "web")
     b2 = Device(browser, server, app_url, "app").login(b1.name)
-    # El PC le pasa los chats al móvil nuevo (si no, Ana sería una desconocida para el móvil)
-    b1.page.locator("#dlg-actions button:has-text('Enviar mis chats')").click(timeout=20000)
+    # El PC le pasa los chats solo al móvil nuevo (si no, Ana sería una desconocida para el móvil)
     b2.page.locator(f"#contacts li[data-conv='{a.name}']").wait_for(timeout=20000)
     b2.close_dialog()
     return a, b1, b2

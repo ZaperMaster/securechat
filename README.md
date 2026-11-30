@@ -83,9 +83,12 @@ pasa paquetes).
 - **En español o en inglés**: según el idioma del dispositivo, o el que elijas en
   *Opciones → Apariencia*.
 - **Varios dispositivos por cuenta** (móvil y ordenador a la vez): cada mensaje se
-  cifra para cada dispositivo, y lo que envías desde uno aparece en los demás.
+  cifra para cada dispositivo, y lo que envías desde uno aparece en los demás. Al entrar
+  en uno nuevo, tus otros dispositivos le pasan los chats solos (cifrados solo para él).
 - **Fotos, GIF, vídeos, stickers y emojis**, cifrados igual que el texto. El tipo
-  de contenido también va dentro del cifrado: el servidor no sabe si es una foto.
+  de contenido también va dentro del cifrado: el servidor no sabe si es una foto. Las
+  fotos se comprimen como en WhatsApp (1600 px, JPEG) y no tienen límite de tamaño; si
+  la quieres original, envíala como documento.
 - **Perfil cifrado**: nombre visible y foto que solo ven tus contactos. Al
   recortarla a 256 px se eliminan los metadatos EXIF (por ejemplo la ubicación GPS).
 - **@usuario único** con mayúsculas, números, `.`, `-` y `_`. La unicidad no
@@ -212,7 +215,7 @@ cada una (por ejemplo `Alice` y `bob`) con el código de acceso del servidor. Es
 si no existe te lo dice y no se crea el chat. Pulsa sobre tu nombre para poner
 tu nombre visible y tu foto.
 
-- 😊 abre emojis y stickers; 📎 envía fotos, GIF o vídeos (máx. 8 MB). También
+- 😊 abre emojis y stickers; 📎 envía fotos (sin límite: se comprimen), GIF o vídeos (máx. 8 MB). También
   puedes pegar una imagen o arrastrarla al chat.
 - La clave privada se genera en el navegador y se guarda en `localStorage`, cifrada
   con tu contraseña (Argon2id). En *Mi perfil → Seguridad avanzada* puedes exportarla
@@ -450,6 +453,11 @@ sesión se guarda en el dispositivo cifrado con una clave derivada de la identid
 destinatario y otra por cada uno de mis otros dispositivos (envuelto como `sync`). El
 servidor entrega a cada dispositivo o lo guarda en su cola si está desconectado.
 
+**Entrega confirmada**: el servidor guarda cada mensaje (cifrado) hasta que el dispositivo
+dice que lo ha recibido (`got` con su identificador). Un móvil que Android congela en
+segundo plano parece conectado; si muere sin confirmar, al volver lo recibe otra vez y lo
+reconoce por el identificador (no se procesa dos veces).
+
 **Remitente oculto**
 
 ```
@@ -556,9 +564,12 @@ reordenar, repetir e inyectar mensajes, y registrar usuarios falsos.
   rotaciones el secreto hacia adelante es por cadena, no por mensaje como en 1 a 1.
 - **Varios dispositivos**: comparten la identidad de la cuenta; un dispositivo robado
   y con la sesión abierta puede leer los mensajes nuevos hasta que lo desvincules desde
-  otro (*Mi perfil → Seguridad avanzada → Tus dispositivos*).
-- **Notificaciones**: el servicio de avisos del navegador (Google, Mozilla o Apple) sabe
-  cuándo te llega algo, aunque no el qué ni de quién. El servidor solo envía avisos a esos
+  otro (*Mi perfil → Seguridad avanzada → Tus dispositivos*). Un dispositivo nuevo que
+  entra con tu contraseña (o tu código de recuperación) recibe tus chats sin preguntarte:
+  con eso ya podría bajar tu copia cifrada del servidor, así que preguntar no protegía más.
+  Queda apuntado en el *Registro de seguridad* y te sale un aviso en los demás.
+- **Notificaciones**: el servicio de avisos del navegador (Google, Mozilla o Apple) y, en
+  la app de Android, Firebase (Google) saben cuándo te llega algo, aunque no el qué ni de quién. El servidor solo envía avisos a esos
   servicios (no a cualquier dirección: evita usarlo para llegar a la red interna).
 - **Abusos**: los correos de verificación están limitados por IP y por dirección (nadie
   puede usar el servidor para llenar de correos la bandeja de otro) y las búsquedas de

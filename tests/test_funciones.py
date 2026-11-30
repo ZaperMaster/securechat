@@ -19,7 +19,7 @@ def pair(browser, server, app_url):
     a, b = friends(browser, server, app_url, "web", "web")
     errors = []
     for d in (a, b):
-        d.page.on("pageerror", lambda e, n=d.name: errors.append(f"{n}: {e}"))
+        d.page.on("pageerror", lambda e, n=d.name: errors.append(f"{n}: {e} {getattr(e, 'stack', '')}"))
     yield a, b
     close(a, b)
     assert not errors, f"errores de JavaScript: {errors}"
@@ -303,7 +303,7 @@ def trio(browser, server, app_url):
     a.sees("hola ana")
     errors = []
     for d in (a, b, c):
-        d.page.on("pageerror", lambda e, n=d.name: errors.append(f"{n}: {e}"))
+        d.page.on("pageerror", lambda e, n=d.name: errors.append(f"{n}: {e} {getattr(e, 'stack', '')}"))
     yield a, b, c
     close(a, b, c)
     assert not errors, f"errores de JavaScript: {errors}"
@@ -570,13 +570,15 @@ def test_offline_messages_arrive_later(browser, server, app_url):
 def test_second_device_same_account(browser, server, app_url):
     a, b = friends(browser, server, app_url, "web", "web")
     a2 = Device(browser, server, app_url, "web").login(a.name)
-    # El dispositivo de siempre pregunta si pasar los chats al nuevo
-    a.page.locator("#dlg-title", has_text="¿Pasar tus chats").wait_for()
-    dlg_button(a, "Enviar mis chats")
+    # El dispositivo de siempre le pasa los chats solo (sin preguntar) y lo apunta en el registro
     a2.page.locator(f"#contacts li[data-conv='{b.name}']").wait_for(timeout=30000)
     a2.open(b.name)
     a2.sees("hola!")
     assert a2.page.locator("#request-bar").is_hidden()
+    assert a.page.locator("#dialog[open]").count() == 0
+    options(a, "Registro de seguridad")
+    a.page.locator("#dlg-body", has_text="Se han pasado tus chats a un dispositivo nuevo").wait_for()
+    a.close_dialog()
     b.say("a tus dos dispositivos")
     a.sees("a tus dos dispositivos")
     a2.open(b.name)
@@ -941,3 +943,68 @@ def test_burst_of_messages_all_arrive_in_order(pair):
     assert [x for x in got if x.startswith("ráfaga")] == words
     for t in words:
         msg(a, t).locator(".tick.read").wait_for()
+
+
+# ------------------------------------------------------------------ pantalla de carga
+
+WATCH_BOOT = """(() => {
+  window.__boot = { t0: performance.now(), loginSeen: false, doneAt: null };
+  const tick = () => {
+    const boot = document.getElementById('boot');
+    const covered = boot && !boot.classList.contains('done');
+    if (!covered && window.__boot.doneAt === null) window.__boot.doneAt = performance.now() - window.__boot.t0;
+    const login = document.getElementById('login');
+    if (!covered && login && !login.hidden && getComputedStyle(login).display !== 'none') window.__boot.loginSeen = true;
+    if (performance.now() - window.__boot.t0 < 6000) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();"""
+
+
+def test_app_opens_straight_to_chats_with_loading_screen(browser, server, app_url):
+    """En el móvil, con la sesión guardada: pantalla de carga animada (~2 s) y luego los chats,
+    sin que asome antes la de iniciar sesión."""
+    a, b = friends(browser, server, app_url, "web", "app")
+    b.page.add_init_script(WATCH_BOOT)
+    b.page.reload()
+    b.page.wait_for_selector("#boot", state="detached", timeout=10000)
+    info = b.page.evaluate("() => window.__boot")
+    assert not info["loginSeen"], "asomó la pantalla de iniciar sesión"
+    assert 1800 <= info["doneAt"] <= 4000, info
+    assert b.page.locator("#app:not([hidden])").count() == 1
+    close(a, b)
+
+
+def test_web_loading_screen_is_brief(browser, server, app_url):
+    d = Device(browser, server, app_url, "web")
+    d.page.add_init_script(WATCH_BOOT)
+    d.page.reload()
+    d.page.wait_for_selector("#boot", state="detached", timeout=10000)
+    assert d.page.evaluate("() => window.__boot.doneAt") < 1500
+    d.page.locator("#login-form").wait_for()
+    close(d)
+
+
+def big_png(w, h):
+    """PNG de ruido (no se puede comprimir): pesa unos w*h*3 bytes."""
+    import os
+    import struct
+    import zlib
+    raw = b"".join(bytes(1) + os.urandom(w * 3) for _ in range(h))
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (bytes.fromhex("89504e470d0a1a0a") + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 1)) + chunk(b"IEND", b""))
+
+
+def test_big_photo_is_compressed_like_whatsapp(pair):
+    """Sin límite para las fotos: una de más de 20 MB se reduce a 1600 px y se manda en JPEG."""
+    a, b = pair
+    data = big_png(3000, 2400)
+    assert len(data) > 20 * 1024 * 1024
+    send_files(a, [{"name": "enorme.png", "mimeType": "image/png", "buffer": data}])
+    b.page.wait_for_function(
+        "() => { const i = [...document.querySelectorAll('#messages li.msg img')].pop(); return i && i.naturalWidth === 1600; }",
+        timeout=60000)
+    assert b.page.evaluate("() => [...document.querySelectorAll('#messages li.msg img')].pop().naturalHeight") == 1280
+    assert a.page.locator("#messages li", has_text="El máximo es 8 MB").count() == 0

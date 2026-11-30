@@ -48,6 +48,7 @@ public final class LlamadaEntrante {
         Person quien = new Person.Builder().setName("SecureChat").setImportant(true).build();
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CANAL)
             .setSmallIcon(R.drawable.ic_stat_securechat)
+            .setColor(0xFF2F9E6E)
             .setContentTitle(titulo)
             .setContentText(texto)
             .setCategory(NotificationCompat.CATEGORY_CALL)
