@@ -428,6 +428,8 @@ class RelayServer:
                 return
             user, device = auth
             c = canon(user)
+            # Las apps nuevas confirman cada mensaje recibido ("got"): hasta entonces sigue guardado
+            ws.sc_acks = bool(hello.get("acks"))
             mine = self.online.setdefault(c, {})
             old = mine.get(device)
             if old is not None:  # el mismo dispositivo se conecta otra vez (otra pestaña)
@@ -453,7 +455,9 @@ class RelayServer:
             async for raw in ws:
                 msg = json.loads(raw)
                 t = msg.get("type")
-                if t == "send":
+                if t == "got":
+                    self._ack_queue(c, device, msg.get("ids"))
+                elif t == "send":
                     await self._relay(ws, user, device, msg)
                 elif t == "send-many":
                     await self._relay_many(ws, user, msg)
@@ -773,17 +777,11 @@ class RelayServer:
         if msg.get("urgent") and r.get("push"):
             asyncio.get_running_loop().create_task(self._push(ct, call=True, stop=msg.get("urgent") == "stop"))
         target = self.online.get(ct, {}).get(device)
-        if target is not None:
-            try:
-                await target.send(json.dumps({"type": "deliver", "from": None, "payload": payload}))
-                await _send(ws, type="ack", id=rid, status="delivered", devices=devices)
-                return
-            except ConnectionClosed:
-                pass
-        if msg.get("ephemeral"):
-            await _send(ws, type="ack", id=rid, status="dropped", devices=devices)
+        status = await self._deliver(ct, device, target, {"from": None, "payload": payload, "at": int(time.time())},
+                                     ephemeral=bool(msg.get("ephemeral")))
+        if status != "queued":
+            await _send(ws, type="ack", id=rid, status=status, devices=devices)
             return
-        self._enqueue(f"{ct}|{device}", {"from": None, "payload": payload, "at": int(time.time())})
         if not msg.get("silent") and not msg.get("urgent") and not self.online.get(ct) and r.get("push"):
             asyncio.get_running_loop().create_task(self._push(ct))
         await _send(ws, type="ack", id=rid, status="queued", devices=devices)
@@ -819,15 +817,10 @@ class RelayServer:
                 continue
             payload = {"kind": "sealed-g", "hdr": hdr, "body": body}
             conn = self.online.get(ct, {}).get(device)
-            if conn is not None:
-                try:
-                    await conn.send(json.dumps({"type": "deliver", "from": None, "payload": payload}))
-                    results.append({"to": to, "device": device, "status": "delivered"})
-                    continue
-                except ConnectionClosed:
-                    pass
-            self._enqueue(f"{ct}|{device}", {"from": None, "payload": payload, "at": now})
-            results.append({"to": to, "device": device, "status": "queued"})
+            status = await self._deliver(ct, device, conn, {"from": None, "payload": payload, "at": now})
+            results.append({"to": to, "device": device, "status": status})
+            if status == "delivered":
+                continue
             if not msg.get("silent") and not self.online.get(ct) and r.get("push"):
                 to_push.add(ct)
         for ct in to_push:
@@ -1101,17 +1094,12 @@ class RelayServer:
         if msg.get("urgent") and ct != cs and self.registry[ct].get("push"):
             asyncio.get_running_loop().create_task(self._push(ct, call=True, stop=msg.get("urgent") == "stop"))
         target = self.online.get(ct, {}).get(device)
-        if target is not None:
-            try:
-                await target.send(json.dumps({"type": "deliver", "from": sender, "payload": payload}))
-                await _send(ws, type="ack", id=rid, status="delivered", devices=devices)
-                return
-            except ConnectionClosed:
-                pass
-        if msg.get("ephemeral"):  # "escribiendo…": si no está, se descarta
-            await _send(ws, type="ack", id=rid, status="dropped", devices=devices)
+        # "escribiendo…" (efímero): si no está, se descarta
+        status = await self._deliver(ct, device, target, {"from": sender, "payload": payload, "at": int(time.time())},
+                                     ephemeral=bool(msg.get("ephemeral")))
+        if status != "queued":
+            await _send(ws, type="ack", id=rid, status=status, devices=devices)
             return
-        self._enqueue(f"{ct}|{device}", {"from": sender, "payload": payload, "at": int(time.time())})
         # Aviso al móvil (sin contenido) si no tiene ningún dispositivo conectado
         if not msg.get("silent") and not msg.get("urgent") and ct != cs and not self.online.get(ct) \
                 and self.registry[ct].get("push"):
@@ -1147,15 +1135,17 @@ class RelayServer:
             self.related.setdefault(ct, set()).add(cs)
             self.related.setdefault(cs, set()).add(ct)
             conn = self.online.get(ct, {}).get(device)
-            if conn is not None:
+            if conn is not None and not getattr(conn, "sc_acks", False):
                 try:
                     await conn.send(envelope)
                     results.append({"to": to, "device": device, "status": "delivered"})
                     continue
                 except ConnectionClosed:
                     pass
-            self._enqueue(f"{ct}|{device}", {"from": sender, "payload": payload, "at": now})
-            results.append({"to": to, "device": device, "status": "queued"})
+            status = await self._deliver(ct, device, conn, {"from": sender, "payload": payload, "at": now})
+            results.append({"to": to, "device": device, "status": status})
+            if status == "delivered":
+                continue
             if not msg.get("silent") and not self.online.get(ct) and self.registry[ct].get("push"):
                 to_push.add(ct)
         for ct in to_push:
@@ -1171,7 +1161,53 @@ class RelayServer:
             r["push"] = alive
             self._save()
 
+    async def _deliver(self, ct: str, device: str, conn: ServerConnection | None, item: dict,
+                       ephemeral: bool = False) -> str:
+        """Entrega un mensaje a un dispositivo: "delivered" (enviado por su conexión), "queued" (en
+        espera) o "dropped" (efímero y no conectado). Si el dispositivo confirma lo que recibe, el
+        mensaje se guarda también hasta su confirmación: una conexión que parece viva pero ya no lo
+        está (un móvil que Android ha congelado) no se lo come."""
+        qk = f"{ct}|{device}"
+        acks = conn is not None and getattr(conn, "sc_acks", False)
+        if acks and not ephemeral:
+            self._enqueue(qk, item)
+            try:
+                await conn.send(json.dumps({"type": "deliver", "from": item["from"], "payload": item["payload"],
+                                            "qid": item["qid"]}))
+                return "delivered"
+            except ConnectionClosed:
+                return "queued"
+        if conn is not None:
+            try:
+                await conn.send(json.dumps({"type": "deliver", "from": item["from"], "payload": item["payload"]}))
+                return "delivered"
+            except ConnectionClosed:
+                pass
+        if ephemeral:
+            return "dropped"
+        self._enqueue(qk, item)
+        return "queued"
+
+    def _ack_queue(self, c: str, device: str, ids) -> None:
+        """El dispositivo confirma que ha recibido estos mensajes: ya se pueden borrar."""
+        if not isinstance(ids, list):
+            return
+        got = {i for i in ids[:1000] if isinstance(i, str)}
+        qk = f"{c}|{device}"
+        q = self.queues.get(qk)
+        if not q or not got:
+            return
+        rest = [x for x in q if x.get("qid") not in got]
+        if len(rest) == len(q):
+            return
+        if rest:
+            self.queues[qk] = rest
+        else:
+            self.queues.pop(qk, None)
+        self._save_queue(qk)
+
     def _enqueue(self, qk: str, item: dict) -> None:
+        item.setdefault("qid", secrets.token_hex(8))
         now = int(time.time())
         q = [x for x in self.queues.get(qk, []) if now - x["at"] < QUEUE_TTL] + [item]
         while len(q) > QUEUE_MAX_MSGS or sum(len(json.dumps(x["payload"])) for x in q) > QUEUE_MAX_BYTES:
@@ -1181,7 +1217,9 @@ class RelayServer:
 
     async def _flush_queue(self, c: str, device: str, ws: ServerConnection) -> None:
         qk = f"{c}|{device}"
-        q = self.queues.pop(qk, [])
+        acks = getattr(ws, "sc_acks", False)
+        # Con confirmaciones, los mensajes siguen guardados hasta que el dispositivo diga "got"
+        q = list(self.queues.get(qk, [])) if acks else self.queues.pop(qk, [])
         if not q:
             return
         for item in q:
@@ -1189,8 +1227,10 @@ class RelayServer:
             if other != c:
                 self.related.setdefault(c, set()).add(other)
                 self.related.setdefault(other, set()).add(c)
-            await ws.send(json.dumps({"type": "deliver", "from": item["from"], "payload": item["payload"],
-                                      "queued_at": item["at"]}))
+            out = {"type": "deliver", "from": item["from"], "payload": item["payload"], "queued_at": item["at"]}
+            if acks:
+                out["qid"] = item.setdefault("qid", secrets.token_hex(8))
+            await ws.send(json.dumps(out))
         self._save_queue(qk)
         log.info("entregados %d mensajes en espera a %s (%s)", len(q), self.registry[c]["name"], device)
 

@@ -194,7 +194,7 @@
   --shadow: none;
   color-scheme: dark;
 }
-[data-theme="contrast"] .msg.theirs, [data-theme="contrast"] .composer input { border: 2px solid #fff; }
+[data-theme="contrast"] .msg.theirs, [data-theme="contrast"] .composer #text { border: 2px solid #fff; }
 
 /* =====================================================================
    Base
@@ -409,11 +409,11 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--panel);
   border-top: 1px solid var(--line); padding-bottom: max(12px, var(--sa-bottom));
 }
-.composer input {
+.composer #text {
   flex: 1; min-width: 0; padding: 13px 18px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--panel-2); outline: none;
 }
-.composer input:focus { border-color: var(--accent); }
+.composer #text:focus { border-color: var(--accent); }
 .send {
   width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center;
   color: var(--accent-ink); background: linear-gradient(135deg, var(--accent), var(--accent-2));
@@ -902,7 +902,7 @@ h1, h2, h3, strong { letter-spacing: -0.01em; }
 .mic-icon { width: 20px; height: 20px; color: inherit; opacity: .8; }
 .reaction { border-radius: 10px; box-shadow: 0 1px 1px rgb(0 0 0 / .05); }
 .composer { gap: 4px; }
-.composer input { border-radius: 22px; background: var(--panel-2); }
+.composer #text { border-radius: 22px; background: var(--panel-2); }
 .reply-bar { border-left: 0; }
 .msg-menu { border-radius: 12px; min-width: 230px; }
 .menu-item { display: flex; align-items: center; gap: 10px; }
@@ -1282,8 +1282,8 @@ a.starred-row { text-decoration: none; }
   margin: 0 14px 14px; border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow);
   padding: 7px 7px 7px 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(14px);
 }
-.composer input { background: transparent; border: 0; padding: 10px 6px; }
-.composer input:focus { border: 0; box-shadow: none; }
+.composer #text { background: transparent; border: 0; padding: 10px 6px; }
+.composer #text:focus { border: 0; box-shadow: none; }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .send { border-radius: 16px !important; background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 88%, #fff), color-mix(in srgb, var(--accent) 78%, #062a1c)) !important; }
 .reply-bar, .rec-bar { margin: 0 14px; border-radius: 16px 16px 0 0; }
@@ -1519,3 +1519,12 @@ details.advanced > .switch { margin-top: 10px; }
 /* Una llamada entrante se puede contestar aunque la app esté bloqueada (como en el teléfono):
    la pantalla de llamada va por encima de la de bloqueo, que sigue ahí al colgar */
 html.is-locked .call-screen { z-index: 10001; }
+
+/* La caja de escribir admite varias líneas (Mayús+Intro, o Intro si «Enviar con Intro» está quitado)
+   y crece hasta 6 líneas */
+.composer #text { resize: none; font: inherit; line-height: 1.35; max-height: 9.5em; overflow-y: auto;
+  field-sizing: content; box-sizing: border-box; display: block; }
+.composer { align-items: flex-end; }
+.composer > .icon-btn, .composer > .send { margin-bottom: 1px; }
+.composer #text::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer #text:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

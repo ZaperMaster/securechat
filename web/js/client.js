@@ -232,7 +232,7 @@ export class ChatClient {
       // Cada conexión habla por su propio canal (por si hubiera otra más nueva en marcha)
       const own = (msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
       ws.onopen = () => own({ type: "hello", user: this.name, code: this.code, email, device: this.device,
-        identity_key: b64e(this.identity.publicKey) });
+        identity_key: b64e(this.identity.publicKey), acks: 1 });
       ws.onerror = () => { if (stage === "hello" || stage === "auth") reject(new ClientError("no se pudo conectar con el servidor", "down")); };
       ws.onclose = (ev) => {
         if (stage === "hello" || stage === "auth") reject(new ClientError("el servidor cerró la conexión", "down"));
@@ -584,9 +584,17 @@ export class ChatClient {
   async dispatch(msg) {
     const req = msg.id != null ? this.requests.get(msg.id) : null;
     if (msg.type === "deliver") {
-      if (msg.payload?.kind === "sealed") return this.onSealed(msg.payload, msg.queued_at);
-      if (msg.payload?.kind === "sealed-g") return this.onSealedGroup(msg.payload, msg.queued_at);
-      return this.onDeliver(msg.from, msg.payload, msg.queued_at);
+      // El servidor guarda cada mensaje hasta que confirmamos que ha llegado ("got"); si se corta la
+      // conexión antes, lo vuelve a mandar y aquí se reconoce por su qid y no se procesa dos veces.
+      const qid = typeof msg.qid === "string" ? msg.qid : null;
+      if (qid && this.seenQid(qid)) return this.gotQid(qid);
+      try {
+        if (msg.payload?.kind === "sealed") return await this.onSealed(msg.payload, msg.queued_at);
+        if (msg.payload?.kind === "sealed-g") return await this.onSealedGroup(msg.payload, msg.queued_at);
+        return await this.onDeliver(msg.from, msg.payload, msg.queued_at);
+      } finally {
+        if (qid) { this.markQid(qid); this.gotQid(qid); }
+      }
     }
     if (msg.type === "uak") { if (Number.isInteger(msg.epoch)) this.setAkEpoch(msg.epoch); return; }
     if (msg.type === "presence") {
@@ -812,6 +820,35 @@ export class ChatClient {
   }
 
   emit(kind, peer = "", text = "", content = null, queuedAt = null) { this.onEvent({ kind, peer, text, content, queuedAt }); }
+
+  // ---------------------------------------------------- confirmaciones de entrega
+  qidKey() { return `sc:qids:${(this.name || "").toLowerCase()}:${this.device}`; }
+  qids() {
+    if (!this._qids) {
+      let list = [];
+      try { list = JSON.parse(globalThis.localStorage?.getItem(this.qidKey()) || "[]"); } catch { /* sin almacenamiento */ }
+      this._qids = { list: Array.isArray(list) ? list : [], set: new Set(Array.isArray(list) ? list : []) };
+    }
+    return this._qids;
+  }
+  seenQid(qid) { return this.qids().set.has(qid); }
+  markQid(qid) {
+    const q = this.qids();
+    if (q.set.has(qid)) return;
+    q.set.add(qid);
+    q.list.push(qid);
+    while (q.list.length > 2000) q.set.delete(q.list.shift());
+    try { globalThis.localStorage?.setItem(this.qidKey(), JSON.stringify(q.list)); } catch { /* sin almacenamiento */ }
+  }
+  gotQid(qid) {
+    (this._got ||= []).push(qid);
+    if (this._gotTimer) return;
+    this._gotTimer = setTimeout(() => {
+      this._gotTimer = null;
+      const ids = this._got.splice(0);
+      try { this.send({ type: "got", ids }); } catch { /* al reconectar llegarán otra vez y se confirmarán */ }
+    }, 40);
+  }
 
   send(msg) {
     if (this.ws?.readyState !== 1) throw new ClientError("no conectado");

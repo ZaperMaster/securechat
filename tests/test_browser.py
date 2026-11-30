@@ -43,7 +43,9 @@ def server(tmp_path_factory):
     port = free_port()
     proc = subprocess.Popen([sys.executable, "-m", "securechat.server", "--port", str(port), "--no-code",
                              "--db", str(tmp / "users.json"), "--queue", str(tmp / "queue")],
-                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            cwd=ROOT, stdout=subprocess.DEVNULL,
+                            # SC_SERVER_LOG=fichero: guarda el registro del servidor (para investigar un fallo)
+                            stderr=open(os.environ["SC_SERVER_LOG"], "a") if os.environ.get("SC_SERVER_LOG") else subprocess.DEVNULL)
     deadline = time.time() + 15
     while time.time() < deadline:
         try:

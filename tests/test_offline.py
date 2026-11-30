@@ -299,3 +299,55 @@ def test_login_with_email_and_change_it(tmp_path):
         await c.close()
         srv.close()
     run(main())
+
+
+def test_message_kept_until_device_confirms_it(tmp_path):
+    """Un móvil que Android congela parece conectado: el mensaje que le llega por esa conexión no
+    se borra del servidor hasta que el dispositivo confirma ("got") que lo ha recibido. Si muere
+    antes, al volver lo recibe otra vez (y la app lo reconoce y no lo duplica)."""
+    async def main():
+        db, queue = tmp_path / "users.json", tmp_path / "queue"
+        ka, kb = SigningKey.generate(), SigningKey.generate()
+        srv, url = await start(RelayServer(db, queue))
+        relay = srv.relay
+        bob = ChatClient("bob", kb, Contacts(None), prekeys_path=tmp_path / "bob-prekeys.json", acks=True)
+        bob.auto_ack = False  # recibe, pero "muere" antes de confirmar
+        await bob.connect(url)
+        alice = await client(url, "alice", ka, tmp_path)
+        assert await alice.send_text("bob", "¿me oyes?") == "delivered"
+        assert (await next_event(bob, "message")).text == "¿me oyes?"
+        qk = f"bob|{bob.device}"
+        assert len(relay.queues.get(qk, [])) == 1  # sigue guardado
+        qid = relay.queues[qk][0]["qid"]
+        await bob.close()
+
+        # Vuelve: se lo manda otra vez con el mismo qid; esta vez lo confirma y se borra
+        bob2 = ChatClient("bob", kb, Contacts(None), prekeys_path=tmp_path / "bob-prekeys.json", acks=True)
+        bob2.seen_qids.add(qid)  # (la app guarda los que ya ha procesado)
+        got = []
+        orig = bob2._dispatch
+
+        async def spy(msg):
+            if msg.get("type") == "deliver":
+                got.append(msg.get("qid"))
+            await orig(msg)
+        bob2._dispatch = spy
+        await bob2.connect(url)
+        for _ in range(50):
+            if not relay.queues.get(qk):
+                break
+            await asyncio.sleep(0.05)
+        assert got == [qid]
+        assert not relay.queues.get(qk)
+        assert srv_relay_queue_empty(db, "bob|")
+
+        # Una app antigua (sin confirmaciones) sigue funcionando como antes: entregado = borrado
+        carl = await client(url, "carl", SigningKey.generate(), tmp_path)
+        assert await alice.send_text("carl", "hola") == "delivered"
+        await next_event(carl, "message")
+        assert not relay.queues.get(f"carl|{carl.device}")
+        for c in (alice, bob2, carl):
+            await c.close()
+        srv.close()
+        await srv.wait_closed()
+    run(main())

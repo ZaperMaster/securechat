@@ -291,7 +291,7 @@
         </button>
         <input id="file-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime" hidden>
         <input id="doc-input" type="file" hidden>
-        <input id="text" placeholder="Escribe un mensaje cifrado…" maxlength="4000" autocomplete="off" disabled>
+        <textarea id="text" rows="1" placeholder="Escribe un mensaje cifrado…" maxlength="4000" autocomplete="off" enterkeyhint="send" disabled></textarea>
         <div id="rec-bar" class="rec-bar" hidden>
           <button id="rec-cancel" class="icon-btn" type="button" aria-label="Cancelar grabación"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>
           <span class="rec-dot" aria-hidden="true"></span><span id="rec-time">0:00</span>

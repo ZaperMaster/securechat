@@ -682,6 +682,8 @@ function onEvent(ev) {
       if (ev.peer === active) renderHeader();
       break;
     case "session":
+      // Un desconocido cuando no aceptas mensajes de desconocidos (o alguien bloqueado): ni rastro
+      if (isBlocked(ev.peer) || (!prefs().strangers && wouldBeRequest(ev.peer))) break;
       chat(ev.peer).online = true;
       sysOnce(ev.peer, "Los mensajes y archivos de este chat están cifrados de extremo a extremo.");
       if (ev.peer === active) renderHeader();
@@ -695,6 +697,7 @@ function onEvent(ev) {
       addMsg(ev.peer, { sys: `La clave de seguridad de @${ev.peer} ha cambiado. Si no ha cambiado de dispositivo, alguien podría estar suplantándole. Confírmalo con esa persona por otro medio.`, warn: true });
       break;
     case "warning":
+      if (ev.peer && (isBlocked(ev.peer) || (!prefs().strangers && wouldBeRequest(ev.peer)))) break;
       if (ev.peer && !/no está conectado|sesión caducada/.test(ev.text)) addMsg(ev.peer, { sys: ev.text, warn: true });
       break;
     case "disconnected":
@@ -1288,13 +1291,19 @@ function queueAction(conv, content, to = null) {
   flushAll();
 }
 
-let flushingNow = false;
+let flushingNow = false, flushAgain = false;
 async function flushAll() {
-  if (!client || !connected || flushingNow) return;
+  if (!client || !connected) return;
+  // Si ya se está enviando, se apunta otra vuelta: lo que se añada mientras tanto (varios mensajes
+  // escritos muy seguidos) no se queda con el 🕓 hasta la próxima reconexión
+  if (flushingNow) { flushAgain = true; return; }
   flushingNow = true;
   try {
-    await flushActions();
-    await flushOutbox();
+    do {
+      flushAgain = false;
+      await flushActions();
+      await flushOutbox();
+    } while (flushAgain && connected);
   } finally {
     flushingNow = false;
   }
@@ -3927,7 +3936,9 @@ function renderContacts() {
   const convs = new Set([...client.contacts.all().map((c) => c.name), ...chats.keys(), ...[...groups.keys()].map((g) => `#${g}`)]);
   const visible = (m) => m.content && !m.sys;
   const lastTime = (n) => chats.get(n)?.messages.filter(visible).at(-1)?.time || 0;
-  const all = [...convs].filter((c) => !same(c, me) && (c === active || !meta(c).hidden));
+  // Sin aceptar mensajes de desconocidos, alguien que te escribió (y se descartó) no deja un chat vacío
+  const ghost = (c) => !isGroup(c) && !prefs().strangers && wouldBeRequest(c) && !chats.get(c)?.messages.length;
+  const all = [...convs].filter((c) => !same(c, me) && (c === active || (!meta(c).hidden && !ghost(c))));
   const archived = all.filter((c) => meta(c).archived);
   if (!archived.length) showArchived = false;
   const list = all.filter((c) => !!meta(c).archived === showArchived)
@@ -5215,11 +5226,13 @@ async function main() {
   $("to-login2").onclick = () => setAuthMode("login");
   $("to-recover").onclick = () => setAuthMode("recover");
   $("composer").addEventListener("submit", onSend);
+  // Intro envía (salvo con Mayúsculas, o si has quitado «Enviar con Intro» en el ordenador: entonces
+  // hace salto de línea y se envía con el botón)
   $("text").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !prefs().enterSends && window.matchMedia("(pointer: fine)").matches) {
-      e.preventDefault();
-      insertAtCursor($("text"), "\n");
-    }
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.defaultPrevented) return;
+    if (!prefs().enterSends && window.matchMedia("(pointer: fine)").matches) return;
+    e.preventDefault();
+    $("composer").requestSubmit();
   });
   $("new-chat").addEventListener("submit", onNewChat);
   $("new-chat-name").addEventListener("input", () => { $("new-chat-error").hidden = true; });
@@ -5324,6 +5337,12 @@ async function main() {
     else if (!$("reply-bar").hidden) cancelReply();
   });
   $("text").addEventListener("input", onTypingInput);
+  // Navegadores sin «field-sizing» (Firefox, Safari): la caja crece con el texto a mano
+  if (!CSS.supports?.("field-sizing", "content")) {
+    const grow = () => { const t = $("text"); t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; };
+    $("text").addEventListener("input", grow);
+    $("composer").addEventListener("submit", () => setTimeout(grow));
+  }
   $("text").addEventListener("blur", stopTyping);
   $("reply-cancel").onclick = cancelReply;
   $("mic-btn").onclick = startRecording;

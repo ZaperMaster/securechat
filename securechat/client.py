@@ -42,8 +42,12 @@ class Event:
 
 class ChatClient:
     def __init__(self, name: str, identity: SigningKey, contacts: Contacts,
-                 prekeys_path: Path | None = None, code: str | None = None):
+                 prekeys_path: Path | None = None, code: str | None = None, acks: bool = False):
         self.name = name
+        # Confirmar al servidor cada mensaje recibido (así no lo borra hasta que llega de verdad)
+        self.acks = acks
+        self.auto_ack = True            # (las pruebas lo quitan para simular un dispositivo que muere)
+        self.seen_qids: set[str] = set()
         self.identity = identity
         self.contacts = contacts
         self.code = code  # código de acceso del servidor, si lo pide
@@ -72,7 +76,7 @@ class ChatClient:
         crear la cuenta), `on_verify(destino, error)` debe devolver el código recibido."""
         self.ws = await connect(url, max_size=MAX_FRAME)
         await self._send(type="hello", user=self.name, code=self.code, email=email, device=self.device,
-                         identity_key=b64e(bytes(self.identity.verify_key)))
+                         identity_key=b64e(bytes(self.identity.verify_key)), **({"acks": 1} if self.acks else {}))
         challenge = json.loads(await self.ws.recv())
         if challenge.get("type") != "challenge":
             raise ClientError(challenge.get("message", "respuesta inesperada del servidor"))
@@ -261,7 +265,15 @@ class ChatClient:
         t = msg.get("type")
         fut = self._requests.get(msg.get("id")) if msg.get("id") is not None else None
         if t == "deliver":
-            await self._on_deliver(msg["from"], msg["payload"])
+            qid = msg.get("qid") if isinstance(msg.get("qid"), str) else None
+            if qid not in self.seen_qids:
+                try:
+                    await self._on_deliver(msg["from"], msg["payload"])
+                finally:
+                    if qid:
+                        self.seen_qids.add(qid)
+            if qid and self.acks and self.auto_ack:
+                await self._send(type="got", ids=[qid])
         elif t == "my-devices":
             self.my_devices = [d for d in msg["devices"] if d != self.device]
             self._devices.pop(self.name.lower(), None)
