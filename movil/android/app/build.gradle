@@ -37,7 +37,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     // Para la pantalla de llamada (servicio de avisos propio y CallStyle)
-    implementation "com.google.firebase:firebase-messaging:25.0.1"
+    implementation "com.google.firebase:firebase-messaging:26.0.2"
     implementation "androidx.core:core:$androidxCoreVersion"
     // Huella o cara para el bloqueo de la app (opcional)
     implementation "androidx.biometric:biometric:1.1.0"
