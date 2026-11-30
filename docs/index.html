@@ -92,11 +92,21 @@
   .yes { color: var(--accent); font-weight: 700; }
   .tablebox { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--panel); }
 
-  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
-  .mode { border: 1px solid var(--border); border-radius: 16px; padding: 26px; background: var(--panel); display: flex; flex-direction: column; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; align-items: start; }
+  .mode { border: 1px solid var(--border); border-radius: 16px; padding: 26px; background: var(--panel); display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
   .mode h3 { margin: 0 0 8px; font-size: 20px; display: flex; align-items: center; gap: 10px; }
   .mode h3 svg { width: 22px; height: 22px; color: var(--accent); }
-  .mode p { color: var(--muted); margin: 0 0 16px; flex: 1; }
+  .mode p { color: var(--muted); margin: 0 0 20px; }
+  .btn-block { justify-content: center; width: 100%; box-sizing: border-box; }
+  .alts { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .alts-label { grid-column: 1 / -1; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .alts a { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; text-align: center; background: rgb(255 255 255 / .02); transition: border-color .15s, color .15s; }
+  .alts a:hover { border-color: var(--accent); color: var(--accent); }
+  .steps { margin: 16px 0 0; padding-left: 20px; color: var(--muted); font-size: 14px; display: grid; gap: 6px; }
+  .term { margin-top: 16px; border: 1px solid var(--border); border-radius: 10px; background: #050b08; padding: 12px 14px; display: grid; gap: 6px; font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; color: var(--text); }
+  .term, .alts, .steps { align-self: start; }
+  .term span { white-space: normal; overflow-wrap: anywhere; padding-left: 1.2em; text-indent: -1.2em; }
+  .term span::before { content: "$ "; color: var(--accent); }
 
 
   .faq { max-width: 780px; }
@@ -231,24 +241,36 @@
       <div class="modes">
         <div class="mode">
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Ordenador</h3>
-          <p>Windows (instalador o portable, se actualiza sola con firma comprobada), Mac (.dmg) y Linux (AppImage o .deb). Se queda en la bandeja para recibir mensajes y llamadas.</p>
-          <a class="btn btn-primary" href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Windows-Instalador.exe">Descargar para Windows</a>
-          <p class="note" style="text-align:left;margin-top:12px">También:
-            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Mac-arm64.dmg">Mac (Apple Silicon)</a> ·
-            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Mac-x64.dmg">Mac (Intel)</a> ·
-            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Linux.AppImage">Linux (AppImage)</a> ·
-            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Linux.deb">Linux (.deb)</a> ·
-            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Windows-Portable.exe">Windows portable</a></p>
+          <p>Se queda en la bandeja para recibir mensajes y llamadas. En Windows se actualiza sola, comprobando la firma de cada versión.</p>
+          <a class="btn btn-primary btn-block" href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Windows-Instalador.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Descargar para Windows</a>
+          <div class="alts">
+            <span class="alts-label">Otras versiones</span>
+            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Windows-Portable.exe">Win portable</a>
+            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Mac-arm64.dmg">Mac M1–M4</a>
+            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Mac-x64.dmg">Mac Intel</a>
+            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Linux.AppImage">AppImage</a>
+            <a href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Linux.deb">Linux .deb</a>
+            <a href="https://github.com/ZaperMaster/securechat/releases/latest">Todas →</a>
+          </div>
         </div>
         <div class="mode">
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>Android</h3>
-          <p>App firmada (<code>.apk</code>) con el código dentro y avisos aunque esté cerrada. Ábrela en el móvil y permite instalar apps de este origen cuando te lo pida.</p>
-          <a class="btn btn-primary" href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Android.apk">Descargar para Android</a>
+          <p>App firmada con el código dentro: te avisa de mensajes y llamadas aunque esté cerrada.</p>
+          <a class="btn btn-primary btn-block" href="https://github.com/ZaperMaster/securechat/releases/latest/download/SecureChat-Android.apk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Descargar para Android</a>
+          <ol class="steps">
+            <li>Abre el archivo descargado en el móvil.</li>
+            <li>Permite instalar apps de este origen si te lo pide.</li>
+            <li>Las versiones nuevas se instalan encima, sin perder nada.</li>
+          </ol>
         </div>
         <div class="mode">
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Tu propio servidor</h3>
-          <p>El servidor es libre: móntalo en tu equipo o en tu red y comparte el código de acceso con quien quieras. Con Python:</p>
-          <p><code>pip install -r requirements.txt</code><br><code>python -m securechat.server</code></p>
+          <p>El servidor es libre: móntalo en tu equipo o en tu red y comparte el código de acceso con quien quieras.</p>
+          <a class="btn btn-ghost btn-block" href="https://github.com/ZaperMaster/securechat#uso-r%C3%A1pido">Ver cómo montarlo</a>
+          <div class="term" aria-label="Comandos para arrancar el servidor">
+            <span>pip install -r requirements.txt</span>
+            <span>python -m securechat.server</span>
+          </div>
         </div>
       </div>
     </div>
