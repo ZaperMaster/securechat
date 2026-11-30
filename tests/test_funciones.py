@@ -736,7 +736,7 @@ def test_shift_enter_new_line_and_enter_sends(pair):
     a.page.press("#text", "Shift+Enter")
     a.page.type("#text", "dos")
     a.page.press("#text", "Enter")
-    b.page.locator("#messages li.msg .body", has_text=re.compile("uno\s+dos")).wait_for()
+    b.page.locator("#messages li.msg .body", has_text=re.compile(r"uno\s+dos")).wait_for()
     assert a.page.input_value("#text") == ""
 
 
