@@ -48,6 +48,9 @@
   .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
   .note { margin-top: 14px; font-size: 13.5px; color: var(--muted); }
 
+  .video-box { max-width: 1000px; margin: 0 auto; border-radius: 16px; border: 1px solid var(--border); overflow: hidden; box-shadow: 0 30px 80px rgb(0 0 0 / .55); background: #000; }
+  .video-box video { display: block; width: 100%; height: auto; }
+  #video h2, #video .lead { text-align: center; margin-left: auto; margin-right: auto; }
   .shot { margin: 52px auto 0; max-width: 1000px; border-radius: 16px; border: 1px solid var(--border); overflow: hidden; box-shadow: 0 30px 80px rgb(0 0 0 / .55); background: var(--panel); }
   .shot > img { display: block; width: 100%; height: auto; }
   .shot-bar { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; background: #081510; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); text-align: left; }
@@ -136,6 +139,7 @@
   <div class="wrap">
     <a class="brand" href="#"><img src="icon.png" alt=""><div><b>Secure<span>Chat</span></b><small>END-TO-END ENCRYPTED</small></div></a>
     <nav>
+      <a href="#video">Vídeo</a>
       <a href="#funciones">Funciones</a>
       <a href="#seguridad">Seguridad</a>
       <a href="#descargar">Descargar</a>
@@ -167,6 +171,19 @@
       </div>
     </div>
   </div>
+
+  <section id="video" class="alt">
+    <div class="wrap">
+      <h2>Míralo en acción</h2>
+      <p class="lead">Un minuto con dos personas usándolo a la vez, en el ordenador y en el móvil: chat, notas de voz, fotos, grupos, encuestas y una videollamada.</p>
+      <div class="video-box">
+        <video controls playsinline preload="none" poster="video/portada.jpg" width="1920" height="1080">
+          <source src="video/securechat.mp4" type="video/mp4">
+          Tu navegador no puede reproducir el vídeo: <a href="video/securechat.mp4">descárgalo aquí</a>.
+        </video>
+      </div>
+    </div>
+  </section>
 
   <section id="funciones">
     <div class="wrap">

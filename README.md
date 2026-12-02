@@ -20,6 +20,14 @@ Esta versión está pensada para **uso local**: el servidor escucha solo en tu e
 (o en tu red Wi-Fi con `--lan`) y pide un **código de acceso** que genera al
 arrancar. Quien monta el servidor se lo da a sus amigos; sin él no se puede entrar.
 
+## Vídeo
+
+[![Vídeo de presentación: dos personas usando SecureChat en el ordenador y en el móvil](docs/video/miniatura.jpg)](https://zapermaster.github.io/securechat/#video)
+
+Un minuto con la app en uso, en el ordenador y en el móvil a la vez: chat, notas de voz, fotos, grupos,
+encuestas, una videollamada y los temas. [Verlo en la web](https://zapermaster.github.io/securechat/#video)
+o [descargar el MP4](docs/video/securechat.mp4).
+
 ## Capturas
 
 ![Grupo con foto, una imagen cifrada y reacciones, en el ordenador](docs/img/chat-ordenador.jpg)
