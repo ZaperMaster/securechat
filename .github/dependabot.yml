@@ -23,11 +23,22 @@ updates:
     groups:
       capacitor:
         patterns: ["@capacitor/*"]
+    ignore:
+      # Un Capacitor nuevo (versión mayor) necesita migrar el proyecto Android a mano
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: gradle
     directory: /movil/android
     schedule: { interval: weekly }
     open-pull-requests-limit: 3
+    ignore:
+      # Gradle 9.6+ ya no funciona con el plugin de Android 8.x que usa Capacitor 8: estos dos
+      # suben juntos cuando se actualice Capacitor, no por separado
+      - dependency-name: "gradle-wrapper"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "com.android.tools.build:gradle"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
