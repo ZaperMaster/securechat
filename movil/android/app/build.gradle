@@ -40,7 +40,7 @@ dependencies {
     implementation "com.google.firebase:firebase-messaging:26.0.2"
     implementation "androidx.core:core:$androidxCoreVersion"
     // Huella o cara para el bloqueo de la app (opcional)
-    implementation "androidx.biometric:biometric:1.1.0"
+    implementation "androidx.biometric:biometric:1.4.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
